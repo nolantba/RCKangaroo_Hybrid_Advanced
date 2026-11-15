@@ -18,8 +18,8 @@ USE_JACOBIAN ?= 1
 USE_PERSISTENT_KERNELS ?= 0
 USE_SOTA_PLUS ?= 0
 USE_SEPARATE_HERD_KERNEL ?= 0
-USE_LISSAJOUS ?= 1
-USE_R2_4V ?= 1
+USE_LISSAJOUS ?= 0
+USE_R2_4V ?= 0
 PROFILE   ?= release
 
 # Separate optimization: host vs device
