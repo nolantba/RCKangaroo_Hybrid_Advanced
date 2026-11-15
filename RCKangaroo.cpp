@@ -160,6 +160,7 @@ time_t g_start_time = 0;
 bool g_resume_mode = false;
 
 // ── Session tracking ────────────────────────────────────────────────────────
+static bool     g_panel_first_draw = true; // live panel: true = first draw (no cursor-up)
 static double   g_best_k        = 1e18;   // best K-factor seen this session
 static double   g_session_peak_speed = 0; // peak MK/s seen
 static u64      g_session_start_ms   = 0; // GetTickCount64() at solve start
@@ -303,6 +304,7 @@ static void* kangs_bg_save_thread(void*)
         // Time to checkpoint
         g_kangs_bg_saving = true;
         u64 cnt = db.GetBlockCnt();
+        g_panel_first_draw = true; // non-panel output follows; next panel draw starts fresh
         printf("\r\n[Checkpoint] Saving %llu DPs to %s ...\r\n",
                (unsigned long long)cnt, g_kangs_filename.c_str());
 
@@ -750,16 +752,22 @@ void ShowStats(u64 tm_start, double exp_ops, double dp_val)
 	// Elapsed color: green while under projected, red once past it
 	const char* elapsed_color = (exp_sec_total == 0xFFFFFFFFFFFFFFFFull || sec_total <= exp_sec_total)
 	                            ? RC_BGREEN : RC_BRED;
-	printf(RC_CYAN "%s" RC_RESET "Speed: " RC_BOLD "%d" RC_RESET " MKeys/s (%d GPU + %d CPU), Err: %d, DPs: " RC_YELLOW "%lluK/%lluK" RC_RESET ", WW: %lluK, Loops: %llu, Buf: %d/%d, Time: %s%llud:%02dh:%02dm:%02ds" RC_RESET "/" RC_BGREEN "%llud:%02dh:%02dm:%02ds" RC_RESET "  Total (combined): " RC_BCYAN "%llud:%02dh:%02dm:%02ds" RC_RESET "\r\n",
-		mode_tag,
-		total_speed, gpu_speed, cpu_speed,
-		gTotalErrors, db.GetBlockCnt()/1000, est_dps_cnt/1000,
-		g_ww_count/1000,
-		total_loop_escapes,
-		PntIndex, MAX_CNT_LIST,
-		elapsed_color, days, hours, min, sec,
-		exp_days, exp_hours, exp_min, exp_sec,
-		tot_days, tot_hours, tot_min, tot_sec2);
+
+	// Live panel replaces the scrolling status line for normal solve mode.
+	// Fall back to the old line for gen mode, bench, or when exp_ops is unknown.
+	bool use_live_panel = !IsBench && !gGenMode && exp_ops > 0;
+	if (!use_live_panel) {
+		printf(RC_CYAN "%s" RC_RESET "Speed: " RC_BOLD "%d" RC_RESET " MKeys/s (%d GPU + %d CPU), Err: %d, DPs: " RC_YELLOW "%lluK/%lluK" RC_RESET ", WW: %lluK, Loops: %llu, Buf: %d/%d, Time: %s%llud:%02dh:%02dm:%02ds" RC_RESET "/" RC_BGREEN "%llud:%02dh:%02dm:%02ds" RC_RESET "  Total (combined): " RC_BCYAN "%llud:%02dh:%02dm:%02ds" RC_RESET "\r\n",
+			mode_tag,
+			total_speed, gpu_speed, cpu_speed,
+			gTotalErrors, db.GetBlockCnt()/1000, est_dps_cnt/1000,
+			g_ww_count/1000,
+			total_loop_escapes,
+			PntIndex, MAX_CNT_LIST,
+			elapsed_color, days, hours, min, sec,
+			exp_days, exp_hours, exp_min, exp_sec,
+			tot_days, tot_hours, tot_min, tot_sec2);
+	}
 
 	// ── Gen mode: DP count progress ─────────────────────────────────────────
 	if (gGenMode) {
@@ -839,12 +847,92 @@ void ShowStats(u64 tm_start, double exp_ops, double dp_val)
 		// Solve probability: P = 1 - exp(-K)  (exponential collision model)
 		double solve_prob = (1.0 - exp(-cur_k)) * 100.0;
 		int eta_sec = (int)(eta_s % 60);
-		printf("       K: %s%.3f" RC_RESET "  │  ETA: " RC_CYAN "%llud:%02dh:%02dm:%02ds" RC_RESET
-		       "  │  DP%%: " RC_YELLOW "%.1f%%" RC_RESET
-		       "  │  P(solve): " RC_MAGENTA "%.1f%%" RC_RESET
-		       "  │  Best K: " RC_BGREEN "%.3f" RC_RESET "\r\n",
-		       kc, cur_k, eta_d, eta_h, eta_m, eta_sec, dp_pct, solve_prob,
-		       g_best_k < 1e17 ? g_best_k : 0.0);
+
+		if (!use_live_panel) {
+			printf("       K: %s%.3f" RC_RESET "  │  ETA: " RC_CYAN "%llud:%02dh:%02dm:%02ds" RC_RESET
+			       "  │  DP%%: " RC_YELLOW "%.1f%%" RC_RESET
+			       "  │  P(solve): " RC_MAGENTA "%.1f%%" RC_RESET
+			       "  │  Best K: " RC_BGREEN "%.3f" RC_RESET "\r\n",
+			       kc, cur_k, eta_d, eta_h, eta_m, eta_sec, dp_pct, solve_prob,
+			       g_best_k < 1e17 ? g_best_k : 0.0);
+		} else {
+			// ── Live panel: redraws in-place every tick ──────────────────────
+			// PANEL_HEIGHT must match the exact number of \n printed below.
+			static const int PANEL_HEIGHT = 6;
+			static const int BAR_WIDTH    = 50;
+
+			// Cursor-up to overwrite previous panel (skip on first draw)
+			if (!g_panel_first_draw)
+				printf("\033[%dA\r", PANEL_HEIGHT);
+			g_panel_first_draw = false;
+
+			// UTF-8 progress bar: █ filled, ░ empty
+			char bar[BAR_WIDTH * 3 + 1];
+			int filled = (int)(dp_progress * BAR_WIDTH);
+			if (filled < 0) filled = 0;
+			if (filled > BAR_WIDTH) filled = BAR_WIDTH;
+			int bi = 0;
+			for (int _i = 0; _i < filled; _i++)
+				{ bar[bi++]='\xe2'; bar[bi++]='\x96'; bar[bi++]='\x88'; } // █
+			for (int _i = filled; _i < BAR_WIDTH; _i++)
+				{ bar[bi++]='\xe2'; bar[bi++]='\x96'; bar[bi++]='\x91'; } // ░
+			bar[bi] = 0;
+
+			// GPU temp string
+			char temp_buf[32] = "";
+			if (g_gpu_monitor) {
+				SystemStats ms2 = g_gpu_monitor->GetSystemStats();
+				if (GpuCnt == 1)
+					snprintf(temp_buf, sizeof(temp_buf), "  \xe2\x94\x82  %u\xc2\xb0""C", ms2.gpu_stats[0].temp_c);
+				else if (GpuCnt > 1)
+					snprintf(temp_buf, sizeof(temp_buf), "  \xe2\x94\x82  %u\xc2\xb0""C avg", ms2.avg_temp_c);
+			}
+
+			// ops as powers of 2
+			double ops_now_log2 = PntTotalOps > 1 ? log2((double)PntTotalOps) : 0.0;
+			double ops_exp_log2 = exp_ops > 1     ? log2(exp_ops)              : 0.0;
+
+			const char* algo_str =
+#if USE_SOTA_PLUS
+				"SOTA+";
+#else
+				"SOTA";
+#endif
+
+			const char* SEP = RC_RESET "  \xe2\x94\x82  ";
+
+			// Line 1: algo + speed + temp
+			printf("\033[K\r" RC_CYAN "  [%s]" RC_RESET "  %d MK/s (%d GPU + %d CPU)%s\r\n",
+			       algo_str, total_speed, gpu_speed, cpu_speed, temp_buf);
+
+			// Line 2: ops progress %
+			printf("\033[K\r  Progress ~%.1f%% of expected  \xc2\xb7  ops 2^%.1f / 2^%.1f\r\n",
+			       dp_progress * 100.0, ops_now_log2, ops_exp_log2);
+
+			// Line 3: progress bar
+			printf("\033[K\r  [" RC_BGREEN "%s" RC_RESET "] %.1f%%\r\n",
+			       bar, dp_progress * 100.0);
+
+			// Line 4: DPs + K + P(solve)
+			printf("\033[K\r  DPs: " RC_YELLOW "%lluK / %lluK" RC_RESET "%sK: %s%.3f" RC_RESET "%sP(solve): " RC_MAGENTA "%.1f%%" RC_RESET "\r\n",
+			       db.GetBlockCnt()/1000, est_dps_cnt/1000,
+			       SEP, kc, cur_k,
+			       SEP, solve_prob);
+
+			// Line 5: ETA + best K + elapsed + err
+			printf("\033[K\r  ETA: " RC_CYAN "%llud:%02dh:%02dm:%02ds" RC_RESET
+			       "%sBest K: " RC_BGREEN "%.3f" RC_RESET
+			       "%sTime: %s%llud:%02dh:%02dm:%02ds" RC_RESET
+			       "  Err: %d\r\n",
+			       eta_d, eta_h, eta_m, eta_sec,
+			       SEP, g_best_k < 1e17 ? g_best_k : 0.0,
+			       SEP, elapsed_color, days, hours, min, sec,
+			       gTotalErrors);
+
+			// Line 6: bottom border (58× ─ = 58 visual chars)
+			printf("\033[K\r" RC_RESET
+			       "  ──────────────────────────────────────────────────────────\r\n");
+		}
 
 		// CSV log
 		if (g_kcsv_fp) {
@@ -1353,6 +1441,7 @@ bool SolvePoint(EcPoint PntToSolve, int Range, int DP, EcInt* pk_res)
 		// NOT in the signal handler (fwrite/printf are not async-signal-safe).
 		if (g_shutdown_requested)
 		{
+			g_panel_first_draw = true;
 			printf("\r\n\r\nInterrupted! Saving progress...\r\n");
 
 			// Stop background checkpoint thread first.
@@ -1651,6 +1740,7 @@ bool SolvePoint(EcPoint PntToSolve, int Range, int DP, EcInt* pk_res)
 					memset(g_spark, 0, sizeof(g_spark));
 					g_spark_head = 0; g_spark_cnt = 0;
 
+					g_panel_first_draw = true;
 					printf(RC_BYELLOW "\r\n*** Smart restart #%d"
 					       "  (K=%.3f >= %.2f, %.1f%% DPs)  --  "
 					       RC_BCYAN "%llu DPs kept as traps"
