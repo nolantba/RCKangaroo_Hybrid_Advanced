@@ -1648,8 +1648,6 @@ bool SolvePoint(EcPoint PntToSolve, int Range, int DP, EcInt* pk_res)
 		// Statistics display (every 10 seconds)
 		if (GetTickCount64() - tm_stats > 10 * 1000)
 		{
-			ShowStats(tm0, ops, dp_val);
-
 			// ── Sparkline: push current K into ring buffer ───────────────────
 			if (ops > 0 && PntTotalOps > 0) {
 				double _sk = (double)PntTotalOps / ops;
@@ -1662,11 +1660,15 @@ bool SolvePoint(EcPoint PntToSolve, int Range, int DP, EcInt* pk_res)
 			}
 			// ────────────────────────────────────────────────────────────────
 
-			// Show detailed GPU stats every 10 seconds
+			// Show detailed GPU stats first, then the live panel last so it
+			// can redraw over itself cleanly on the next tick.
 			if (g_gpu_monitor)
 			{
+				g_panel_first_draw = true; // GPU monitor output breaks cursor position
 				g_gpu_monitor->PrintDetailedStats();
 			}
+
+			ShowStats(tm0, ops, dp_val);
 
 			tm_stats = GetTickCount64();
 
