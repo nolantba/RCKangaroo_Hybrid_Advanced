@@ -45,28 +45,13 @@ typedef short i16;
 #endif
 
 #ifndef USE_LISSAJOUS
-// 1 to enable Lissajous-distributed J1 jump table (Teske-optimal mean, equidistributed)
-// Generates 512 jump sizes shaped by a quasi-random Lissajous curve (freq ratios 1:φ:e)
-// Mean ≈ 2^(Range/2) — theoretical optimum per Teske 1998
-// 0 for classic uniform-random J1 in [2^(Range/2+1), 2^(Range/2+2)]
-#define USE_LISSAJOUS 1
+// DISABLED — using classic uniform-random J1 in [2^(Range/2+1), 2^(Range/2+2)]
+#define USE_LISSAJOUS 0
 #endif
 
 #ifndef USE_R2_4V
-// 1 to enable 4-variant R2 jump table for J1 (2048 effective entries, all mean=2^(Range/2))
-// Variant selected by bits[10:9] of x[0] coordinate (hardware-free, 0 branch overhead)
-// V0=phi  [0.5mu, 1.5mu]  disc=0.289  |  V1=psi  [0.33mu, 1.67mu]  disc=0.321
-// V2=H(5) [0.25mu, 1.75mu] disc=0.354  |  V3=H(7) [0.4mu, 1.6mu]   disc=0.265
-// Frees 32KB shared mem per SM block (J1 served from 3MB L2 cache ~192KB footprint)
-#define USE_R2_4V 1
-#endif
-
-#ifndef USE_BRANCHLESS_FIELD_OPS
-// 1 to enable branchless AddModP/SubModP using PTX setp/selp predication
-// Eliminates warp divergence from if(carry) branches in field arithmetic
-// NOTE: Set to 0 (default/safe). Enable only after correctness testing on Puzzle 75.
-// Known issue: runs faster but solve fails when enabled — predicate logic under review
-#define USE_BRANCHLESS_FIELD_OPS 0
+// DISABLED — also removes the Seq / V0-V3 distribution chart from the monitor banner
+#define USE_R2_4V 0
 #endif
 // ============================================================================
 
