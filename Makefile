@@ -65,10 +65,10 @@ endif
 SRC_CPP := RCKangaroo.cpp GpuKang.cpp CpuKang.cpp CpuKang_JLP.cpp Ec.cpp Lambda.cpp utils.cpp WorkFile.cpp XorFilter.cpp GpuMonitor.cpp GpuHerdManager.cpp zone_mode.cpp
 
 # CUDA sources (including herd kernels)
-# RCGpuCore.cu = original baseline (preserved, revert by changing _PTX back)
-# RCGpuCore_PTX.cu = PTX monolithic MulModP build (current active)
+# RCGpuCore.cu = original baseline (active - collision-free)
+# RCGpuCore_PTX.cu = PTX monolithic MulModP build (preserved, had collision errors)
 CU_DIR ?= .
-SRC_CU := $(wildcard $(CU_DIR)/RCGpuCore_PTX.cu) $(wildcard $(CU_DIR)/GpuHerdKernels.cu)
+SRC_CU := $(wildcard $(CU_DIR)/RCGpuCore.cu) $(wildcard $(CU_DIR)/GpuHerdKernels.cu)
 
 OBJ_CPP := $(SRC_CPP:.cpp=.o)
 OBJ_CU  := $(patsubst %.cu,%.o,$(SRC_CU))
