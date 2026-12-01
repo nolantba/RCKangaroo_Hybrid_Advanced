@@ -80,7 +80,8 @@ public:
 	void Stop();
 	void Execute();  // Original RC implementation
 	void Execute_Optimized();  // Optimized with larger batches + cache locality
-	void Execute_JLP();  // JLP-inspired optimized version
-	void Execute_JLP_Extreme();  // Ultra-aggressive JLP version
+	void Execute_JLP();         // JLP-inspired optimized version
+	void Execute_JLP_Extreme(); // Ultra-aggressive JLP version
+	void Execute_BatchInv();    // Montgomery batch-inversion: 1 InvModP per round for all 1024 kangaroos
 	int GetStatsSpeed();
 };

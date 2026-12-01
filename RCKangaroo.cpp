@@ -418,8 +418,8 @@ void* kang_thr_proc(void* data)
 void* cpu_kang_thr_proc(void* data)
 {
 	RCCpuKang* Kang = (RCCpuKang*)data;
-	// Use optimized version: larger batches (5K) while preserving cache locality
-	Kang->Execute_Optimized();
+	// Montgomery batch inversion: 1 InvModP per round for all 1024 kangaroos
+	Kang->Execute_BatchInv();
 	__sync_fetch_and_sub(&ThrCnt, 1);
 	return 0;
 }
