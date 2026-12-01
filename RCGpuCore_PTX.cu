@@ -91,62 +91,6 @@ __global__ void KernelA(const TKparams Kparams)
 
     for (int step_ind = 0; step_ind < STEP_CNT; step_ind++)
     {
-#if USE_JACOBIAN
-        __align__(16) u64 X[4], Y[4], Z[4];
-        for (int group = 0; group < PNT_GROUP_CNT; group++) {
-            LOAD_VAL_256(X, L2x, group);
-            LOAD_VAL_256(Y, L2y, group);
-            if (step_ind==0) { Z[0]=1; Z[1]=Z[2]=Z[3]=0; }
-            else { LOAD_VAL_256(Z, L2s, group); }
-            u64* jmp_table;
-            __align__(16) u64 jmp_x[4], jmp_y[4];
-            u16 jmp_ind_loc = (X[0] + herd_bias) & (JMP_CNT - 1);
-            jmp_table = ((L1S2 >> group) & 1) ? jmp2_table : jmp1_table;
-            Copy_int4_x2(jmp_x, jmp_table + 8 * jmp_ind_loc);
-            Copy_int4_x2(jmp_y, jmp_table + 8 * jmp_ind_loc + 4);
-            u32 inv_flag = (u32)Y[0] & 1u;
-            if (inv_flag) { jmp_ind_loc |= INV_FLAG; NegModP(jmp_y); }
-            u64 X3[4],Y3[4],Z3[4];
-            JacobianAddMixed(X3,Y3,Z3,X,Y,Z,jmp_x,jmp_y);
-            SAVE_VAL_256(L2x, X3, group);
-            SAVE_VAL_256(L2y, Y3, group);
-            SAVE_VAL_256(L2s, Z3, group);
-        }
-        __align__(16) u64 prod[4] = {1,0,0,0};
-        for (int group=0; group<PNT_GROUP_CNT; group++) {
-            LOAD_VAL_256(Z, L2s, group);
-            MulModP(prod, prod, Z);
-            SAVE_VAL_256(L2s, prod, group);
-        }
-        InvModP((u32*)prod);
-        for (int group=PNT_GROUP_CNT-1; group>=0; group--) {
-            __align__(16) u64 prev[4] = {1,0,0,0};
-            if (group>0) LOAD_VAL_256(prev, L2s, group-1);
-            LOAD_VAL_256(Z, L2s, group);
-            __align__(16) u64 invZ[4]; MulModP(invZ, prod, prev);
-            MulModP(prod, prod, Z);
-            __align__(16) u64 Xg[4], invZ2[4];
-            LOAD_VAL_256(Xg, L2x, group);
-            MulModP(invZ2, invZ, invZ);
-            MulModP(Xg, Xg, invZ2);
-            if ((Xg[3] & dp_mask64) == 0) {
-                u32 kang_ind2 = (THREAD_X + BLOCK_X * BLOCK_SIZE) * PNT_GROUP_CNT + group;
-                u32 ind = atomicAdd(Kparams.DPTable + kang_ind2, 1);
-                if (ind < DPTABLE_MAX_CNT) {
-                    int4 *pdst = (int4*)(&Kparams.DPs_out[(u64)kang_ind2 * DPTABLE_MAX_CNT * 8 + 8 * ind]);
-                    ((int4*)pdst)[0] = ((int4*)Xg)[0];
-                    ((int4*)pdst)[1] = ((int4*)Xg)[1];
-                    LOAD_VAL_256(X, L2x, group);
-                    u16 ji = X[0] & (JMP_CNT - 1);
-                    ji |= ((u32)Y[0] & 1u) ? 0 : INV_FLAG;
-                    ((u16*)pdst)[8+0] = ji;
-                    ((u16*)pdst)[8+1] = 0;
-                }
-            }
-        }
-        continue;
-#endif // USE_JACOBIAN
-
         __align__(16) u64 inverse[5];
         u64* jmp_table;
         __align__(16) u64 jmp_x[4];
